@@ -1,8 +1,6 @@
 import crypto.JwtUtils
-import crypto.KeyUtils
-import crypto.KeyUtils.parsePrivate
-import crypto.KeyUtils.parsePublic
-import crypto.KeyUtils.toBase64
+import crypto.fromPEM
+import crypto.toPEM
 import io.jsonwebtoken.Claims
 import io.jsonwebtoken.Jws
 import io.jsonwebtoken.Jwts
@@ -10,28 +8,30 @@ import io.jsonwebtoken.security.SignatureAlgorithm
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import java.security.KeyFactory
+import java.security.PrivateKey
+import java.security.PublicKey
 import kotlin.test.assertEquals
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class Jjwt {
     @ParameterizedTest
-    @ValueSource(strings = ["RS256", "ES256"])
+    @ValueSource(strings = ["RS256", "ES256", "EdDSA"])
     fun test(algorithm: String) {
         val keyPair = (Jwts.SIG.get()[algorithm] as SignatureAlgorithm).keyPair().build()
-        val jwt = sign(keyPair.private.toBase64(), keyPair.private.algorithm)
+        val jwt = sign(keyPair.private.toPEM())
 
-        val jwtClaims = parse(jwt, keyPair.public.toBase64())
-        println()
+        val jwtClaims = parse(jwt, keyPair.public.toPEM())
+
+        JwtUtils.printJwt(jwt)
         println(jwtClaims.header)
         println(jwtClaims.payload)
         println(jwtClaims.payload.audience)
+
         assertEquals(12345, jwtClaims.payload["uuid", Number::class.java])
     }
 
-    private fun sign(privateKeyBase64: String, algorithm: String): String {
-        KeyUtils.printPrivate(privateKeyBase64)
-        val privateKey = KeyFactory.getInstance(algorithm).parsePrivate(privateKeyBase64)
+    private fun sign(privateKeyPem: String): String {
+        val privateKey = privateKeyPem.fromPEM<PrivateKey>()
 
         val jwt = Jwts.builder()
             .claims(JwtUtils.MAP)
@@ -41,23 +41,11 @@ class Jjwt {
             .and()
             .signWith(privateKey)
             .compact()
-        JwtUtils.printJwt(jwt)
         return jwt
     }
 
-    private fun parse(token: String, publicKeyBase64: String): Jws<Claims> {
-        KeyUtils.printPublic(publicKeyBase64)
-        return Jwts.parser().keyLocator { header ->
-            val algorithm = header.algorithm
-            val signatureAlgorithm = Jwts.SIG.get()[algorithm] as SignatureAlgorithm
-            val keyFactoryAlgorithm = if (signatureAlgorithm.id.startsWith("RS")) {
-                "RSA"
-            } else if (signatureAlgorithm.id.startsWith("ES")) {
-                "EC"
-            } else {
-                throw RuntimeException("Unsupported signature algorithm ${signatureAlgorithm.id}")
-            }
-            KeyFactory.getInstance(keyFactoryAlgorithm).parsePublic(publicKeyBase64)
-        }.build().parseSignedClaims(token)
+    private fun parse(token: String, publicKeyPem: String): Jws<Claims> {
+        val publicKey = publicKeyPem.fromPEM<PublicKey>()
+        return Jwts.parser().keyLocator { publicKey }.build().parseSignedClaims(token)
     }
 }

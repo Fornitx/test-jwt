@@ -1,4 +1,4 @@
-package crypto
+package logging
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger

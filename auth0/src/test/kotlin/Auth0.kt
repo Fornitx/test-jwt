@@ -4,14 +4,13 @@ import com.auth0.jwt.interfaces.DecodedJWT
 import com.auth0.jwt.interfaces.ECDSAKeyProvider
 import com.auth0.jwt.interfaces.RSAKeyProvider
 import crypto.JwtUtils
-import crypto.KeyUtils
-import crypto.KeyUtils.parsePrivate
-import crypto.KeyUtils.parsePublic
-import crypto.KeyUtils.toBase64
+import crypto.ecKeyPair
+import crypto.fromPEM
+import crypto.rsaKeyPair
+import crypto.toPEM
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
-import java.security.KeyFactory
 import java.security.KeyPair
 import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.ECPublicKey
@@ -22,8 +21,8 @@ import kotlin.test.assertEquals
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class Auth0 {
     fun test(): List<Algorithm> = listOf(
-        Algorithm.RSA256(MyRSAKeyProvider(KeyUtils.rsaKeyPair(1024))),
-        Algorithm.ECDSA256(MyECDSAKeyProvider(KeyUtils.ecKeyPair())),
+        Algorithm.RSA256(MyRSAKeyProvider(rsaKeyPair())),
+        Algorithm.ECDSA256(MyECDSAKeyProvider(ecKeyPair())),
     )
 
     @ParameterizedTest
@@ -51,38 +50,34 @@ class Auth0 {
     private fun parse(jwt: String, algorithm: Algorithm): DecodedJWT = JWT.require(algorithm).build().verify(jwt)
 
     class MyRSAKeyProvider(
-        private val publicKeyBase64: String,
-        private val privateKeyBase64: String,
+        private val privateKeyPem: String,
+        private val publicKeyPem: String,
     ) : RSAKeyProvider {
-        constructor(keyPair: KeyPair) : this(keyPair.public.toBase64(), keyPair.private.toBase64())
-
-        override fun getPublicKeyById(keyId: String?): RSAPublicKey {
-            KeyUtils.printPublic(publicKeyBase64)
-            return KeyFactory.getInstance("RSA").parsePublic(publicKeyBase64) as RSAPublicKey
-        }
+        constructor(keyPair: KeyPair) : this(keyPair.private.toPEM(), keyPair.public.toPEM())
 
         override fun getPrivateKey(): RSAPrivateKey {
-            KeyUtils.printPrivate(privateKeyBase64)
-            return KeyFactory.getInstance("RSA").parsePrivate(privateKeyBase64) as RSAPrivateKey
+            return privateKeyPem.fromPEM()
+        }
+
+        override fun getPublicKeyById(keyId: String?): RSAPublicKey {
+            return publicKeyPem.fromPEM()
         }
 
         override fun getPrivateKeyId(): String? = null
     }
 
     class MyECDSAKeyProvider(
-        private val publicKeyBase64: String,
-        private val privateKeyBase64: String,
+        private val privateKeyPem: String,
+        private val publicKeyPem: String,
     ) : ECDSAKeyProvider {
-        constructor(keyPair: KeyPair) : this(keyPair.public.toBase64(), keyPair.private.toBase64())
-
-        override fun getPublicKeyById(keyId: String?): ECPublicKey {
-            KeyUtils.printPublic(publicKeyBase64)
-            return KeyFactory.getInstance("EC").parsePublic(publicKeyBase64) as ECPublicKey
-        }
+        constructor(keyPair: KeyPair) : this(keyPair.private.toPEM(), keyPair.public.toPEM())
 
         override fun getPrivateKey(): ECPrivateKey {
-            KeyUtils.printPrivate(privateKeyBase64)
-            return KeyFactory.getInstance("EC").parsePrivate(privateKeyBase64) as ECPrivateKey
+            return privateKeyPem.fromPEM()
+        }
+
+        override fun getPublicKeyById(keyId: String?): ECPublicKey {
+            return publicKeyPem.fromPEM()
         }
 
         override fun getPrivateKeyId(): String? = null

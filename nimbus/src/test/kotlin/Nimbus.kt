@@ -4,28 +4,30 @@ import com.nimbusds.jose.JWSSigner
 import com.nimbusds.jose.JWSVerifier
 import com.nimbusds.jose.crypto.ECDSASigner
 import com.nimbusds.jose.crypto.ECDSAVerifier
+import com.nimbusds.jose.crypto.Ed25519Signer
+import com.nimbusds.jose.crypto.Ed25519Verifier
 import com.nimbusds.jose.crypto.RSASSASigner
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.AsymmetricJWK
 import com.nimbusds.jose.jwk.Curve
 import com.nimbusds.jose.jwk.ECKey
 import com.nimbusds.jose.jwk.JWK
+import com.nimbusds.jose.jwk.OctetKeyPair
 import com.nimbusds.jose.jwk.RSAKey
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator
 import com.nimbusds.jose.jwk.gen.JWKGenerator
+import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
 import crypto.JwtUtils
-import crypto.KeyUtils
-import crypto.KeyUtils.parsePublic
-import crypto.KeyUtils.toBase64
+import crypto.fromPEM
+import crypto.toPEM
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.Arguments.argumentSet
 import org.junit.jupiter.params.provider.MethodSource
-import java.security.KeyFactory
 import java.security.PublicKey
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
@@ -39,7 +41,6 @@ class Nimbus {
             RSAKeyGenerator(2048),
             { key: RSAKey -> RSASSASigner(key) },
             JWSAlgorithm.RS256,
-            "RSA",
             { key: RSAPublicKey -> RSASSAVerifier(key) },
         ),
         argumentSet(
@@ -47,8 +48,14 @@ class Nimbus {
             ECKeyGenerator(Curve.P_256),
             { key: ECKey -> ECDSASigner(key) },
             JWSAlgorithm.ES256,
-            "EC",
             { key: ECPublicKey -> ECDSAVerifier(key) },
+        ),
+        argumentSet(
+            "Ed25519",
+            OctetKeyPairGenerator(Curve.Ed25519),
+            { key: OctetKeyPair -> Ed25519Signer(key) },
+            JWSAlgorithm.Ed25519,
+            { key: OctetKeyPair -> Ed25519Verifier(key) },
         ),
     )
 
@@ -58,20 +65,19 @@ class Nimbus {
         generator: JWKGenerator<T>,
         signerCreator: (T) -> JWSSigner,
         algorithm: JWSAlgorithm,
-        keyFactoryAlgorithm: String,
         verifierCreator: (PublicKey) -> JWSVerifier,
     ) {
         val jwk = generator.generate()
         val signer = signerCreator(jwk)
         val jwt = sign(signer, algorithm)
-        val publicKeyBase64 = (jwk as AsymmetricJWK).toPublicKey().toBase64()
-        KeyUtils.printPublic(publicKeyBase64)
+        (jwk as AsymmetricJWK).toPrivateKey().toPEM()
+        val publicKeyPem = (jwk as AsymmetricJWK).toPublicKey().toPEM()
 
         val signedJWT = SignedJWT.parse(jwt)
         println(signedJWT.header)
         println(signedJWT.payload)
 
-        val publicKey = KeyFactory.getInstance(keyFactoryAlgorithm).parsePublic(publicKeyBase64)
+        val publicKey = publicKeyPem.fromPEM<PublicKey>()
         val verifier = verifierCreator(publicKey)
         assertTrue(signedJWT.verify(verifier))
     }
