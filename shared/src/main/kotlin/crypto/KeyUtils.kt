@@ -1,50 +1,47 @@
 package crypto
 
-import java.security.Key
-import java.security.KeyFactory
+import java.security.BinaryEncodable
 import java.security.KeyPair
 import java.security.KeyPairGenerator
-import java.security.PrivateKey
-import java.security.PublicKey
+import java.security.PEMDecoder
+import java.security.PEMEncoder
 import java.security.spec.ECGenParameterSpec
-import java.security.spec.PKCS8EncodedKeySpec
-import java.security.spec.X509EncodedKeySpec
-import java.util.*
 
 object KeyUtils {
-    fun rsaKeyPair(keysize: Int): KeyPair {
-        val keyPairGenerator = KeyPairGenerator.getInstance("RSA")
-        keyPairGenerator.initialize(keysize)
-        return keyPairGenerator.generateKeyPair()
+    fun rsaKeyPair(keysize: Int = 2048): KeyPair {
+        return keyPair("RSA") {
+            initialize(keysize)
+        }
     }
 
     fun ecKeyPair(): KeyPair {
-        val keyPairGenerator = KeyPairGenerator.getInstance("EC")
-        keyPairGenerator.initialize(ECGenParameterSpec("secp256r1"))
-        return keyPairGenerator.generateKeyPair()
+        return keyPair("EC") {
+            initialize(ECGenParameterSpec("secp256r1"))
+        }
     }
 
-    fun Key.toBase64(): String {
-        return Base64.getEncoder().encodeToString(this.encoded)
+    fun ed25519KeyPair(): KeyPair {
+        return keyPair("Ed25519")
     }
 
-    fun KeyFactory.parsePublic(key: String): PublicKey {
-        val keyBytes = Base64.getDecoder().decode(key)
-        val keySpec = X509EncodedKeySpec(keyBytes)
-        return this.generatePublic(keySpec)
+    fun ed448KeyPair(): KeyPair {
+        return keyPair("Ed448")
     }
 
-    fun KeyFactory.parsePrivate(key: String): PrivateKey {
-        val keyBytes = Base64.getDecoder().decode(key)
-        val keySpec = PKCS8EncodedKeySpec(keyBytes)
-        return this.generatePrivate(keySpec)
+    private fun keyPair(alg: String, init: KeyPairGenerator.() -> Unit = {}): KeyPair {
+        val generator = KeyPairGenerator.getInstance(alg)
+        generator.init()
+        return generator.generateKeyPair()
     }
 
-    fun printPrivate(keyBase64: String) {
-        println("Private key %d:%n\t%s".format(keyBase64.length, keyBase64))
+    fun BinaryEncodable.toPEM(): String {
+        val pem = PEMEncoder.of().encodeToString(this)
+        println(pem)
+        return pem
     }
 
-    fun printPublic(keyBase64: String) {
-        println("Public key %d:%n\t%s".format(keyBase64.length, keyBase64))
+    @Suppress("UNCHECKED_CAST")
+    fun <T : BinaryEncodable> String.fromPEM(): T {
+        return PEMDecoder.of().decode(this) as T
     }
 }
